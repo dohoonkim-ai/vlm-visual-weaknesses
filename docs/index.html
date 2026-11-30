@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="description" content="Do Vision-Language Models Know Their Own Visual Weaknesses? Probing Capability-Level Metacognition">
+  <meta name="keywords" content="vision-language models, VLM, metacognition, self-knowledge, calibration, answer probability, capability prediction">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Do Vision-Language Models Know Their Own Visual Weaknesses?</title>
+
+  <meta property="og:title" content="Do Vision-Language Models Know Their Own Visual Weaknesses? Probing Capability-Level Metacognition">
+  <meta property="og:description" content="VLMs know little in advance about which visual tasks and image conditions are hard for them, yet the probability they assign to their own answers reveals weaknesses particular to the model.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://dohoonkim-ai.github.io/vlm-visual-weaknesses/">
+  <meta property="og:image" content="https://dohoonkim-ai.github.io/vlm-visual-weaknesses/static/images/teaser.png">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+
+  <style>
+    body { font-family: 'Noto Sans', sans-serif; background: #fff; }
+    .publication-title, .publication-authors, h2.title, h3.title { font-family: 'Google Sans', sans-serif; }
+    .publication-authors a { color: #3273dc !important; }
+    .author-block { display: inline-block; }
+    .link-block { margin: 3px; }
+    .button .icon svg { width: 1.05em; height: 1.05em; }
+    .teaser .hero-body { padding-top: 0; padding-bottom: 3rem; }
+    .caption { font-size: 0.92rem; color: #555; max-width: 820px; margin: 0.75rem auto 0; }
+    .section-divider { border-top: 1px solid #eee; margin: 0 10%; }
+    .prose { max-width: 820px; margin: 0 auto; text-align: justify; }
+
+    /* the study at a glance */
+    .glance { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem 2.75rem; margin: 0 auto 2rem; }
+    .glance div { text-align: center; }
+    .glance b { display: block; font-family: 'Google Sans', sans-serif; font-size: 2rem; line-height: 1.1; color: #363636; }
+    .glance span { font-size: 0.9rem; color: #666; }
+
+    /* how we ask: prompt on the left, the two standards on the right */
+    .ask { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 3rem; align-items: center; margin-top: 2.5rem; text-align: left; }
+    .ask img { width: 100%; border: 1px solid #eee; border-radius: 12px; padding: 0.75rem; }
+    .standard { border-left: 3px solid #dbdbdb; padding: 0.1rem 0 0.1rem 1rem; margin-top: 1.1rem; }
+    .standard b { display: block; font-family: 'Google Sans', sans-serif; font-size: 1.05rem; }
+
+    /* findings */
+    .finding-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #888; margin-bottom: 0.5rem; }
+    .fig-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; align-items: start; margin-top: 2.5rem; }
+    .fig-pair img { max-height: 430px; width: auto; max-width: 100%; }
+    .fig-pair h3.title { margin-bottom: 0.9rem; }
+    .text-fig { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 3rem; align-items: center; margin-top: 2rem; text-align: left; }
+    .text-fig p + p { margin-top: 1rem; }
+
+    /* three numbers in a row */
+    .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; max-width: 820px; margin: 2rem auto 0; }
+    .trio div { background: #fafafa; border: 1px solid #eee; border-radius: 12px; padding: 1.1rem 0.9rem; }
+    .trio b { display: block; font-family: 'Google Sans', sans-serif; font-size: 2.2rem; line-height: 1.1; color: #363636; }
+    .trio span { font-size: 0.9rem; color: #555; }
+    .trio .ref { background: #fff; border-style: dashed; border-color: #ccc; }
+
+    /* results */
+    .results-table td, .results-table th { vertical-align: middle; text-align: center; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+    .results-table th.left, .results-table td.left { text-align: left; }
+    .highlight-row td { background-color: #eaf3fb; font-weight: 700; }
+    .muted-row td { color: #888; }
+
+    .takeaway { max-width: 820px; margin: 3rem auto 0; font-family: 'Google Sans', sans-serif; font-size: 1.35rem; line-height: 1.4; color: #363636; text-wrap: balance; }
+
+    pre.bibtex { text-align: left; font-size: 0.85rem; border-radius: 8px; background: #f5f5f5; padding: 1.25rem; overflow-x: auto; }
+    .footer { padding: 2rem 1.5rem; }
+
+    @media screen and (max-width: 768px) {
+      .ask, .fig-pair, .text-fig { display: block; }
+      .ask img, .text-fig img { margin-bottom: 1.5rem; }
+      .fig-pair > div + div { margin-top: 2.5rem; }
+      .trio { grid-template-columns: 1fr; }
+      .prose { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <div class="hero-body">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered">
+        <div class="column has-text-centered">
+          <h1 class="title is-2 publication-title">Do Vision-Language Models Know Their Own Visual Weaknesses?</h1>
+          <h2 class="subtitle is-4 publication-title" style="margin-top: -0.5rem;">Probing Capability-Level Metacognition</h2>
+          <div class="is-size-5 publication-authors" style="margin-top: 1rem;">
+            <span class="author-block"><a href="https://mindlab-snu.notion.site/Dohoon-Kim-1b83765631c280339161f0a2785a338e">Dohoon Kim</a><sup>1</sup>,</span>
+            <span class="author-block"><a href="https://mindlab-snu.notion.site/taesup-moon">Taesup Moon</a><sup>1,2&dagger;</sup></span>
+          </div>
+          <div class="is-size-6 publication-authors">
+            <span class="author-block"><sup>1</sup>Department of ECE, Seoul National University</span>&nbsp;
+            <span class="author-block"><sup>2</sup>ASRI/INMC/IPAI/AIIS, Seoul National University</span>
+          </div>
+          <div class="is-size-7" style="color:#777; margin-top:0.25rem;">
+            <sup>&dagger;</sup>Corresponding author
+          </div>
+
+          <div class="column has-text-centered" style="margin-top: 1rem;">
+            <div class="publication-links">
+              <span class="link-block">
+                <a href="https://arxiv.org/pdf/2611.32940" class="button is-dark is-rounded">
+                  <span class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13"/></svg></span>
+                  <span>Paper</span>
+                </a>
+              </span>
+              <span class="link-block">
+                <a href="https://arxiv.org/abs/2611.32940" class="button is-dark is-rounded">
+                  <span class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 2.5h12v3H2z"/><path d="M3 5.5v8h10v-8"/><path d="M6.5 8.5h3"/></svg></span>
+                  <span>arXiv</span>
+                </a>
+              </span>
+              <span class="link-block">
+                <span class="button is-rounded is-static">
+                  <span class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5"/><path d="M10.5 4.5L14 8l-3.5 3.5"/></svg></span>
+                  <span>Code and data (coming soon)</span>
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TL;DR + TEASER ============ -->
+<section class="hero teaser">
+  <div class="container is-max-desktop">
+    <div class="hero-body has-text-centered">
+      <p style="max-width: 820px; margin: 0 auto 2rem; font-size: 1.1rem;">
+        <b>TL;DR.</b> VLMs know little <b>in advance</b> about which visual tasks and image conditions are hard for
+        them. Yet the <b>probability they assign to their own answers</b> on a few unlabeled questions reveals
+        weaknesses particular to the model.
+      </p>
+      <img src="static/images/teaser.png" alt="Three panels. (a) Predicted and actual accuracy of GLM-4.6V-Flash across 11 kinds of tasks and six image resolutions. (b) Share of pairs of kinds judged correctly: 52% by predicted accuracy, 42% by direct choice, 94% by the other models' average. (c) Partial correlation with the model's own accuracy: +0.12 for predictions before solving and +0.26 for the answer probability.">
+      <p class="caption">
+        <b>(a)</b> Predicted and actual accuracy of GLM-4.6V-Flash, a typical open VLM, across 11 kinds of tasks (top)
+        and six resolutions of chart questions (bottom). <b>(b)</b> For pairs of kinds, how often a model's judgment
+        matches the kind on which it is actually less accurate. <b>(c)</b> How well the predictions and the answer
+        probability show which kinds are harder for the model than for other models. Bars are means over open VLMs,
+        dots single models, diamonds proprietary models, and error bars 95% bootstrap intervals.
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ============ ABSTRACT ============ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Abstract</h2>
+        <div class="content has-text-justified">
+          <p>
+            Metacognition includes knowing one's own strengths and weaknesses across kinds of tasks, not only judging
+            whether a single answer is correct. We test whether vision-language models (VLMs) know in advance which
+            kinds of visual tasks and image conditions are hard for them, across a wide range of open and proprietary
+            models. Because some tasks are hard for every model, we separate what a model knows about this shared
+            difficulty from what it knows about itself. We find that VLMs know little in advance about their visual
+            weaknesses. They misjudge their overall accuracy and do not even know which kinds of tasks are hard for
+            every model, and most misjudge how degraded images affect them. We further train VLMs to predict their own
+            accuracy, which teaches them their own level of accuracy on kinds unseen in training but not which kinds
+            are hard for them. However, information about these weaknesses appears once a model starts solving. On a
+            few unlabeled questions of a kind, the probability a model assigns to its own answers follows weaknesses
+            particular to the model, across kinds of tasks and image conditions. VLMs thus hold information about
+            their own weaknesses that their stated predictions do not yet reflect. By separating what is particular to
+            a model from what holds for every model, our evaluation offers a test for methods that aim to teach VLMs
+            their own weaknesses, and the answer probability offers them a signal to start from.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ============ HOW WE ASK ============ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-full">
+        <h2 class="title is-3">Asking a Model About Itself</h2>
+        <div class="glance">
+          <div><b>27</b><span>open VLMs</span></div>
+          <div><b>6</b><span>proprietary models</span></div>
+          <div><b>13</b><span>visual capability axes</span></div>
+          <div><b>6</b><span>image conditions</span></div>
+        </div>
+        <p class="prose">
+          Before a model answers any evaluation question, we ask how accurately it will answer each kind of task and
+          how much its accuracy will drop as images degrade. The axes are drawn from existing benchmarks.
+        </p>
+
+        <div class="ask">
+          <div>
+            <img src="static/images/prompt.png" alt="The prompt for one axis, visual math, with its definition and two example questions. GLM-4.6V-Flash replies Accuracy: 80, and its actual accuracy is 52%.">
+          </div>
+          <div>
+            <p>
+              A model can know what is hard in two senses. One is knowing which kinds of tasks are hard for every
+              model, and the other is knowing which are hard for the model in particular. A match between predicted
+              and actual accuracy alone does not tell these apart, so we use two standards.
+            </p>
+            <div class="standard">
+              <b>What is hard for every model</b>
+              The first standard is the other models' average accuracy. Predicting as well as this average shows that
+              a model knows what is hard for every model.
+            </div>
+            <div class="standard">
+              <b>What is hard for the model itself</b>
+              The second is stricter. A model shows knowledge of itself only if its predictions reveal something about
+              the model that other models' predictions do not.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ============ FINDING 1 ============ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-full">
+        <p class="finding-label">Finding 1</p>
+        <h2 class="title is-3">VLMs Know Little in Advance About Their Visual Weaknesses</h2>
+        <p class="prose">
+          Their predictions are too high or too low overall, and they are wrong about which kinds of tasks are hard
+          for them. Across models, their predictions pick the harder of two kinds in only 52% of cases, whereas the
+          other models' average accuracy picks it in 94%, and no open model reaches that average.
+        </p>
+
+        <div class="trio">
+          <div><b>52%</b><span>from the model's predicted accuracies</span></div>
+          <div><b>42%</b><span>when the model chooses between the two kinds directly</span></div>
+          <div class="ref"><b>94%</b><span>from the other models' average accuracy</span></div>
+        </div>
+        <p class="caption">How often the harder of two kinds of tasks is picked. Chance is 50%.</p>
+
+        <div class="fig-pair">
+          <div>
+            <h3 class="title is-5">Overall accuracy</h3>
+            <img src="static/images/level.png" alt="Scatter plot of predicted against actual overall accuracy for every model. 23 of 26 open VLMs lie above the diagonal and overestimate their accuracy.">
+            <p class="caption">
+              Most open models overestimate their accuracy, and the strongest proprietary models underestimate it.
+              Each point is a model, with both accuracies averaged over the 11 scored axes.
+            </p>
+          </div>
+          <div>
+            <h3 class="title is-5">Image conditions</h3>
+            <img src="static/images/conditions.png" alt="Predicted and actual accuracy of GLM-4.6V-Flash under six image conditions: lower resolution, more objects, blur, JPEG, occlusion, and noise. The predicted curves differ from the actual ones in every panel.">
+            <p class="caption">
+              Most models misjudge how degraded images and more objects reduce their accuracy, shown here for
+              GLM-4.6V-Flash. The dashed line is the drop of the other models on average.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ============ FINDING 2 ============ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-full">
+        <p class="finding-label">Finding 2</p>
+        <h2 class="title is-3">Past Outcomes Teach a Model Its Level, Not Its Weaknesses</h2>
+
+        <div class="text-fig">
+          <div>
+            <p>
+              <b>A record of past answers.</b> Given a record of its past answers marked correct or incorrect, a model
+              mostly repeats how often it was right. The same answers help little without the marks.
+            </p>
+            <p>
+              <b>Training to predict accuracy.</b> We train VLMs to predict their accuracy for kinds of tasks and
+              image conditions, and test them on kinds unseen in training. The trained models learn their own level of
+              accuracy on these unseen kinds. Yet they pick the harder of two unseen kinds of tasks in only 48 to 68%
+              of cases, whereas the other models' average accuracy picks it in 94 to 96%.
+            </p>
+          </div>
+          <div>
+            <img src="static/images/record.png" alt="Error of predicted accuracy with a record of past answers. With 15 questions per axis, the mean error over 26 models falls from 22 points to 12 with correctness marks and to 19 without them.">
+            <p class="caption" style="text-align: center;">
+              Error of predicted accuracy with a record of past answers. <b>(a)</b> Six open models and the mean of
+              all 26, with 15 questions per axis. <b>(b)</b> Mean error as the record grows.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ============ FINDING 3 ============ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-full">
+        <p class="finding-label">Finding 3</p>
+        <h2 class="title is-3">The Information Appears Once a Model Starts Solving</h2>
+        <p class="prose">
+          We let a model answer a few unlabeled questions of each kind and average the probability it assigns to its
+          own answers. This answer probability follows the model's accuracy across kinds, including the weaknesses
+          particular to the model, which other models' answer probabilities do not show. It also follows the model's
+          own accuracy loss at lower resolution. Confidence that the model states in words right after each answer
+          shows little of this.
+        </p>
+
+        <div class="table-container" style="margin-top: 2rem;">
+          <table class="table is-hoverable results-table" style="margin: 0 auto;">
+            <thead>
+              <tr>
+                <th class="left">Signal</th><th>Partial r with<br>own accuracy</th><th>95% interval</th><th>Models<br>above zero</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="left">Prediction before solving</td><td>+0.12</td><td>[&minus;0.03, +0.28]</td><td>14 / 26</td></tr>
+              <tr class="highlight-row"><td class="left">Answer probability, 5 questions per kind</td><td>+0.26</td><td>[+0.18, +0.34]</td><td>23 / 26</td></tr>
+              <tr class="highlight-row"><td class="left">Answer probability, all questions</td><td>+0.36</td><td>[+0.25, +0.47]</td><td>23 / 26</td></tr>
+              <tr class="muted-row"><td class="left">Other models' answer probability, same questions</td><td>&minus;0.01</td><td>[&minus;0.04, +0.03]</td><td>10 / 26</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">
+          How well each signal shows which kinds are harder for the model than for other models, as the partial
+          correlation over the 11 scored axes. Means over the 26 open VLMs with 95% bootstrap intervals.
+        </p>
+
+        <div class="table-container" style="margin-top: 2.5rem;">
+          <table class="table results-table" style="margin: 0 auto;">
+            <thead>
+              <tr><th class="left">Proprietary model</th><th>Prediction<br>before solving</th><th>Answer probability<br>5 questions per kind</th><th>Answer probability<br>all questions</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="left">GPT-6 Luna</td><td>&minus;0.03</td><td><b>+0.46</b></td><td><b>+0.78</b></td></tr>
+              <tr><td class="left">GPT-6.1 Terra</td><td>&minus;0.45</td><td><b>+0.16</b></td><td><b>+0.49</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">
+          The same score for the two proprietary models that return token probabilities.
+        </p>
+
+        <p class="takeaway">
+          VLMs hold information about their own weaknesses that they do not yet put into words.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ============ BIBTEX ============ -->
+<section class="section" id="BibTeX">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 has-text-centered">BibTeX</h2>
+    <pre class="bibtex"><code>@article{kim2026vlmweaknesses,
+    title = {Do Vision-Language Models Know Their Own Visual Weaknesses? Probing Capability-Level Metacognition},
+    author = {Kim, Dohoon and Moon, Taesup},
+    journal = {arXiv preprint arXiv:2611.32940},
+    year = {2026}
+}</code></pre>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer">
+  <div class="container">
+    <div class="columns is-centered">
+      <div class="column is-8 has-text-centered">
+        <p style="font-size: 0.9rem; color: #666;">
+          The question lists, every model's answers, and the scoring code will be released here.<br>
+          Website template adapted from <a href="https://nerfies.github.io/">Nerfies</a>.
+        </p>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
